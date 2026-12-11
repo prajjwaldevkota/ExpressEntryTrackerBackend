@@ -10,6 +10,46 @@ import distributions from "../data/distribution.json" with { type: "json" };
 
 const request = (path, options) => worker.fetch(new Request("https://example.test" + path, options));
 
+test("KV preview serves the bundled snapshot and refreshes cached responses after publication", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const snapshot = structuredClone({ en, fr, pools: distributions });
+  let body = JSON.stringify(snapshot);
+  let reads = 0;
+  const env = { DRAW_DATA: { get: async key => {
+    assert.equal(key, "current");
+    reads++;
+    return body;
+  } } };
+  const preview = path => worker.fetch(new Request("https://example.test" + path), env);
+  const paths = ["/api/draws/latest", "/api/draws?lang=fr", "/api/pool/progress",
+    "/api/categories", "/api/tracker", "/tracker?lang=fr"];
+  const originals = [];
+  for (const path of paths) {
+    const response = await preview(path);
+    assert.equal(response.status, 200, path);
+    originals.push(await response.text());
+    assert.equal(originals.at(-1), await (await request(path)).text(), path);
+  }
+  assert.equal(reads, 1);
+
+  const latest = findLatestDraw(snapshot.en.draws);
+  const french = snapshot.fr.draws.find(draw => drawId(draw) === drawId(latest));
+  latest.category = "Preview category";
+  french.category = "Catégorie de test";
+  latest.minimumCRS++;
+  french.minimumCRS++;
+  snapshot.pools[0].date = "2099-01-01";
+  body = JSON.stringify(snapshot);
+  t.mock.timers.tick(60_000);
+
+  for (const [index, path] of paths.entries()) {
+    const response = await preview(path);
+    assert.equal(response.status, 200, path);
+    assert.notEqual(await response.text(), originals[index], path);
+  }
+  assert.equal(reads, 2);
+});
+
 test("all documented routes return JSON with security and CORS headers", async () => {
   for (const path of ["/", "/api/draws", "/api/draws/latest", "/api/categories", "/api/pool", "/api/pool/progress", "/api/stats"]) {
     const response = await request(path);
