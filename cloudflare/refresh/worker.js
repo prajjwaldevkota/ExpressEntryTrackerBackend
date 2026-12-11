@@ -22,7 +22,8 @@ async function checkFeed(url, previous, options) {
 }
 
 async function feedChanged(url, previous) {
-  const headers = {};
+  // IRCC's feeds returned 304 in conditional requests using this User-Agent.
+  const headers = { "User-Agent": "curl/8.7.1" };
   if (previous?.etag) headers["If-None-Match"] = previous.etag;
   if (previous?.lastModified) headers["If-Modified-Since"] = previous.lastModified;
   try {

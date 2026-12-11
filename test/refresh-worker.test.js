@@ -24,6 +24,7 @@ test("scheduler checks Toronto hours, retries probe failures, and limits fallbac
       assert.equal(options.method, "POST");
       return Response.json({ success: true, result: { build_uuid: "preview-build" } });
     }
+    assert.equal(options.headers["User-Agent"], "curl/8.7.1");
     assert.equal(options.headers["If-Modified-Since"], lastModified);
     if (url === irccFeeds.en) return new Response(null, { status: 304 });
     if (failed) {
