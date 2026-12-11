@@ -4,3 +4,11 @@ compatibility_date = "2024-01-01"
 
 [build]
 command = "npm run build"
+
+[env.kv-preview]
+name = "ee-backend-kv-preview"
+workers_dev = true
+
+[[env.kv-preview.kv_namespaces]]
+binding = "DRAW_DATA"
+id = "e582feef866e4c39ac1319979733bea9"

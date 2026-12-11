@@ -16,22 +16,25 @@ const copy = {
     none: "Aucune ronde comparable", noProgram: "Aucun programme spécifié", empty: "Aucune ronde disponible." },
 };
 
-// Bundled records only change at deployment. Index them once per Worker isolate.
-const trackerIndex = loadData().then(({ en, fr }) => ({
-  draws: [...en.draws].sort((a, b) => b.date.localeCompare(a.date) || newestFirst(a, b)),
-  french: new Map(fr.draws.map(draw => [drawId(draw), draw])),
-}));
+const trackerIndexes = new WeakMap();
 
 async function trackerData(c) {
   const lang = getLanguage(c);
   const today = new Date().toISOString().slice(0, 10);
   let selected = c.req.query("category")?.trim().toLowerCase();
-  const key = generateCacheKey("tracker", { lang, selected, today });
+  const data = await loadData(c.env?.DRAW_DATA);
+  const key = generateCacheKey("tracker", { lang, selected, today, revision: data.revision });
   const existing = cache.get(key);
   c.header("X-Cache-Hit", String(existing !== null));
   if (existing !== null) return existing;
 
-  const { draws, french } = await trackerIndex;
+  if (!trackerIndexes.has(data)) {
+    trackerIndexes.set(data, {
+      draws: [...data.en.draws].sort((a, b) => b.date.localeCompare(a.date) || newestFirst(a, b)),
+      french: new Map(data.fr.draws.map(draw => [drawId(draw), draw])),
+    });
+  }
+  const { draws, french } = trackerIndexes.get(data);
   const options = new Map();
   const history = [];
   for (const draw of draws) {

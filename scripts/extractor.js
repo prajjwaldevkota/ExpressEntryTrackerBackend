@@ -135,19 +135,13 @@ async function writeJson(path, data) {
   return true;
 }
 
-export async function updateData({
-  dataDir = fileURLToPath(new URL("../data/", import.meta.url)),
-  fetchImpl = fetch,
-} = {}) {
-  const names = ["ee-draws.json", "ee-draws-fr.json", "distribution.json"];
-  const [en, fr, distributions] = await Promise.all(names.map((name, i) =>
-    readJson(join(dataDir, name), i === 2 ? [] : { draws: [] })));
+export async function refreshSnapshot({ en, fr, pools }, { fetchImpl = fetch } = {}) {
   // Validate existing files separately so a corrected feed can repair historical
   // disagreements between languages, while malformed files still stop the job.
   if (!Array.isArray(en.draws) || !Array.isArray(fr.draws)) throw new Error("Invalid existing draw datasets");
   if (en.draws.length) validateDraws(en, "existing English");
   if (fr.draws.length) validateDraws(fr, "existing French");
-  validateDistributions(distributions);
+  validateDistributions(pools);
   const [rawEn, rawFr] = await Promise.all(Object.values(sources).map(url => fetchJson(url, { fetchImpl })));
   if (!Array.isArray(rawEn.rounds) || !rawEn.rounds.length ||
       !Array.isArray(rawFr.rounds) || !rawFr.rounds.length) throw new Error("IRCC returned empty or invalid rounds");
@@ -159,9 +153,20 @@ export async function updateData({
   validateDatasets(incomingEn, incomingFr, []);
   const updatedEn = { ...en, draws: merge(en.draws, incomingEn.draws) };
   const updatedFr = { ...fr, draws: merge(fr.draws, incomingFr.draws) };
-  const updatedDistributions = merge(distributions, rawEn.rounds.map(mapDrawDistribution).filter(Boolean));
-  // Validate every output before writing any file. Each file is replaced atomically.
+  const updatedDistributions = merge(pools, rawEn.rounds.map(mapDrawDistribution).filter(Boolean));
   validateDatasets(updatedEn, updatedFr, updatedDistributions);
+  return { en: updatedEn, fr: updatedFr, pools: updatedDistributions };
+}
+
+export async function updateData({
+  dataDir = fileURLToPath(new URL("../data/", import.meta.url)),
+  fetchImpl = fetch,
+} = {}) {
+  const names = ["ee-draws.json", "ee-draws-fr.json", "distribution.json"];
+  const [en, fr, pools] = await Promise.all(names.map((name, i) =>
+    readJson(join(dataDir, name), i === 2 ? [] : { draws: [] })));
+  const { en: updatedEn, fr: updatedFr, pools: updatedDistributions } =
+    await refreshSnapshot({ en, fr, pools }, { fetchImpl });
   const outputs = [updatedEn, updatedFr, updatedDistributions];
   const changed = [];
   for (let i = 0; i < names.length; i++) {

@@ -6,7 +6,7 @@ import { getPoolStats, getPoolProgress } from "./controllers/pool.controller.js"
 import { getCategories } from "./controllers/category.controller.js";
 import { getDraws, getLatestDraw } from "./controllers/draws.controller.js";
 import { requestLogger, performanceStats } from "./middleware/logger.js";
-import { getMemoryStats } from "./utils/dataLoader.js";
+import { getMemoryStats, loadData } from "./utils/dataLoader.js";
 import { cache } from "./utils/cache.js";
 import { getTracker, showTracker } from "./controllers/tracker.controller.js";
 
@@ -33,11 +33,11 @@ app.get("/api/pool", getPoolStats);
 app.get("/api/pool/progress", getPoolProgress);
 app.get("/api/draws", getDraws);
 app.get("/api/draws/latest", getLatestDraw);
-app.get("/api/stats", c => c.json({
+app.get("/api/stats", async c => c.json({
   scope: "Current Worker isolate only; resets on restart",
   cache: cache.getStats(),
   performance: performanceStats.getStats(),
-  memory: getMemoryStats(),
+  memory: getMemoryStats(await loadData(c.env?.DRAW_DATA)),
   timestamp: new Date().toISOString(),
 }));
 

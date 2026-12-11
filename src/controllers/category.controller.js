@@ -1,12 +1,14 @@
 import { loadData } from "../utils/dataLoader.js";
 import { getLanguage } from "../utils/query.js";
 
-const categoriesByLanguage = new Map();
+const categoriesBySnapshot = new WeakMap();
 
 export const getCategories = async c => {
   const lang = getLanguage(c);
+  const data = await loadData(c.env?.DRAW_DATA);
+  if (!categoriesBySnapshot.has(data)) categoriesBySnapshot.set(data, new Map());
+  const categoriesByLanguage = categoriesBySnapshot.get(data);
   if (categoriesByLanguage.has(lang)) return c.json({ categories: categoriesByLanguage.get(lang) });
-  const data = await loadData();
   const counts = new Map();
   for (const { category } of data[lang].draws) {
     if (category) counts.set(category, (counts.get(category) || 0) + 1);

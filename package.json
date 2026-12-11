@@ -13,6 +13,7 @@
     "test": "node --test",
     "validate:data": "node scripts/validate-data.js",
     "update:data": "node scripts/extractor.js",
+    "refresh:kv-preview": "node scripts/refresh-kv-preview.js",
     "check": "npm run validate:data && npm test && npm run build"
   },
   "keywords": [],

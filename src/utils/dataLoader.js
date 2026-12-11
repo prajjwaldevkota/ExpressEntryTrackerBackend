@@ -1,24 +1,46 @@
 import enData from "../../data/ee-draws.json" with { type: "json" };
 import frData from "../../data/ee-draws-fr.json" with { type: "json" };
+import distributions from "../../data/distribution.json" with { type: "json" };
 import { drawId, newestFirst } from "./draws.js";
 
-// Bundled data is immutable for the lifetime of a deployment. Sort once instead
-// of repeatedly compressing, caching and decompressing the same data.
-const datasets = {
-  en: { draws: [...enData.draws].sort(newestFirst) },
-  fr: { draws: [...frData.draws].sort(newestFirst) },
-};
-const englishCategories = new Map(enData.draws.map(d => [drawId(d), d.category]));
+let nextRevision = 0;
 
-export const loadData = async () => datasets;
+function indexSnapshot({ en, fr, pools }) {
+  return {
+    revision: nextRevision++,
+    en: { draws: [...en.draws].sort(newestFirst) },
+    fr: { draws: [...fr.draws].sort(newestFirst) },
+    pools: [...pools].sort(newestFirst),
+    englishCategories: new Map(en.draws.map(draw => [drawId(draw), draw.category])),
+  };
+}
 
-export const getDrawsWithPagination = async (page = 1, limit = 50, filters = {}) => {
+const bundled = indexSnapshot({ en: enData, fr: frData, pools: distributions });
+const snapshotsByNamespace = new WeakMap();
+const refreshInterval = 60_000;
+
+export async function loadData(namespace) {
+  if (!namespace) return bundled;
+  const previous = snapshotsByNamespace.get(namespace);
+  const now = Date.now();
+  if (previous && now < previous.refreshAt) return previous.snapshot;
+
+  const body = await namespace.get("current");
+  if (body === null) throw new Error("Draw data snapshot is missing from KV");
+  const cached = snapshotsByNamespace.get(namespace);
+  if (cached && cached.startedAt > now) return cached.snapshot;
+  const snapshot = cached?.body === body ? cached.snapshot : indexSnapshot(JSON.parse(body));
+  snapshotsByNamespace.set(namespace, { body, snapshot, startedAt: now, refreshAt: now + refreshInterval });
+  return snapshot;
+}
+
+export const getDrawsWithPagination = async (page = 1, limit = 50, filters = {}, datasets = bundled) => {
   const draws = datasets[filters.lang || "en"].draws.filter(draw => {
     if (filters.year && draw.year !== filters.year) return false;
     if (!filters.category) return true;
     const category = filters.category.toLowerCase();
     return draw.category?.toLowerCase() === category ||
-      englishCategories.get(drawId(draw))?.toLowerCase() === category;
+      datasets.englishCategories.get(drawId(draw))?.toLowerCase() === category;
   });
   const totalPages = Math.ceil(draws.length / limit);
   return {
@@ -41,12 +63,19 @@ export const findLatestDraw = (draws, now = new Date()) => {
   }, null) || {};
 };
 
-export const getLatestDrawOptimized = async (lang = "en") => findLatestDraw(datasets[lang].draws);
+export const getLatestDrawOptimized = async (lang = "en", datasets = bundled) =>
+  findLatestDraw(datasets[lang].draws);
 
 // Serialized sizes describe the data, not the runtime's heap allocation.
-let serializedSizes;
-export const getMemoryStats = () => serializedSizes ??= Object.freeze({
-  compressed: false,
-  englishDataBytes: new TextEncoder().encode(JSON.stringify(datasets.en)).byteLength,
-  frenchDataBytes: new TextEncoder().encode(JSON.stringify(datasets.fr)).byteLength,
-});
+const serializedSizes = new WeakMap();
+export function getMemoryStats(datasets = bundled) {
+  if (!serializedSizes.has(datasets)) {
+    const encoder = new TextEncoder();
+    serializedSizes.set(datasets, Object.freeze({
+      compressed: false,
+      englishDataBytes: encoder.encode(JSON.stringify(datasets.en)).byteLength,
+      frenchDataBytes: encoder.encode(JSON.stringify(datasets.fr)).byteLength,
+    }));
+  }
+  return serializedSizes.get(datasets);
+}

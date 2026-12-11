@@ -1,16 +1,17 @@
-import drawsData from "../../data/distribution.json" with { type: "json" };
-import { newestFirst } from "../utils/draws.js";
+import { loadData } from "../utils/dataLoader.js";
 
-// Data is bundled, so ordering can be computed once per Worker isolate.
-const snapshots = [...drawsData].sort(newestFirst);
 const notFound = c => c.json({
   error: { code: "NOT_FOUND", message: "No pool data found" },
 }, 404);
 
-export const getPoolStats = c => snapshots.length
-  ? c.json({ pool: snapshots[0] })
-  : notFound(c);
+export const getPoolStats = async c => {
+  const { pools } = await loadData(c.env?.DRAW_DATA);
+  return pools.length ? c.json({ pool: pools[0] }) : notFound(c);
+};
 
-export const getPoolProgress = c => snapshots.length
-  ? c.json({ pool: { current: snapshots[0], previous: snapshots[1] || null } })
-  : notFound(c);
+export const getPoolProgress = async c => {
+  const { pools } = await loadData(c.env?.DRAW_DATA);
+  return pools.length
+    ? c.json({ pool: { current: pools[0], previous: pools[1] || null } })
+    : notFound(c);
+};
