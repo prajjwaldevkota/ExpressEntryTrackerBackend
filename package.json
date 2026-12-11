@@ -10,6 +10,7 @@
     "dev": "wrangler dev",
     "build": "rollup -c",
     "deploy": "wrangler deploy",
+    "deploy:kv-preview": "wrangler deploy --env kv-preview && env -u WRANGLER_CI_MATCH_TAG -u WRANGLER_CI_OVERRIDE_NAME wrangler deploy --config cloudflare/refresh/wrangler.toml",
     "test": "node --test",
     "validate:data": "node scripts/validate-data.js",
     "update:data": "node scripts/extractor.js",
