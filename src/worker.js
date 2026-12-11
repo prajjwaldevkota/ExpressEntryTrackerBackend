@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
+import { getHealth } from "./controllers/health.controller.js";
 import { getApiInfo } from "./controllers/api.controller.js";
 import { getPoolStats, getPoolProgress } from "./controllers/pool.controller.js";
 import { getCategories } from "./controllers/category.controller.js";
@@ -22,7 +23,7 @@ app.use("*", requestLogger);
 app.use("*", async (c, next) => {
   await next();
   c.header("X-Content-Type-Options", "nosniff");
-  c.header("Cache-Control", c.res.ok && c.req.path !== "/api/stats"
+  c.header("Cache-Control", c.res.ok && !["/api/stats", "/api/health"].includes(c.req.path)
     ? "public, max-age=60" : "no-store");
 });
 
@@ -35,6 +36,7 @@ app.get("/api/pool", getPoolStats);
 app.get("/api/pool/progress", getPoolProgress);
 app.get("/api/draws", getDraws);
 app.get("/api/draws/latest", getLatestDraw);
+app.get("/api/health", getHealth);
 app.get("/api/stats", async c => c.json({
   scope: "Current Worker isolate only; resets on restart",
   cache: cache.getStats(),

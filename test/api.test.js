@@ -216,3 +216,30 @@ test("tracker reuses normalized category requests and keeps language and invalid
   assert.equal((await request("/tracker?category=unknown")).status, 400);
   assert.equal(cache.getStats().size, size);
 });
+
+test("health distinguishes feed failures, publication, missed checks and off hours", async t => {
+  const now = Date.parse("2026-12-11T15:10:00Z");
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const values = {
+    current: JSON.stringify({ en, fr, pools: distributions }),
+    "last-checked": new Date(now - 60_000).toISOString(),
+    "refresh-probe": { issue: "feed", attemptedAt: now, consecutiveFailures: 2 },
+  };
+  const health = () => worker.fetch(new Request("https://example.test/api/health"), {
+    DRAW_DATA: { get: async key => values[key] },
+  });
+  const response = await health();
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const body = await response.json();
+  assert.equal(body.status, "degraded");
+  assert.equal(body.consecutiveFailures, 2);
+  assert.equal(body.lastUpdated, null);
+  values["refresh-state"] = { checkedAt: new Date(now).toISOString() };
+  assert.equal((await (await health()).json()).status, "healthy");
+  t.mock.timers.tick(6 * 60_000);
+  assert.equal((await health()).status, 503);
+  t.mock.timers.tick(24 * 60 * 60_000);
+  assert.equal((await health()).status, 200);
+  values.current = null;
+  assert.equal((await health()).status, 503);
+});

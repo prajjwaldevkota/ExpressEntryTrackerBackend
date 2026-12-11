@@ -38,6 +38,7 @@ Local development uses the URL printed by Wrangler. Deployment uses the Worker n
 | GET | `/api/categories` | `{ categories }`, ordered by frequency |
 | GET | `/api/pool` | `{ pool }`, latest available pool snapshot |
 | GET | `/api/pool/progress` | `{ pool: { current, previous } }`, latest two available snapshots |
+| GET | `/api/health` | Preview snapshot availability, last successful check and refresh failures |
 | GET | `/api/stats` | Cache size, timings and serialized data sizes for the current Worker isolate |
 
 `/api/draws` accepts:
@@ -60,7 +61,7 @@ Unknown routes return JSON with HTTP 404; unexpected failures return a generic H
 
 Draws contain numeric `drawNumber`, ISO `date`, numeric `invitationsIssued` and `minimumCRS`, nullable `category`, and string `year`. IRCC's historical rounds 91a and 91b share numeric `drawNumber: 91` and have an additional `roundId` field; use `roundId ?? String(drawNumber)` as a unique identifier. Pool snapshots use the same identifiers and retain formatted string counts in `ranges`. A pool snapshot's `drawDate` identifies its associated round, not the date the candidate counts were measured. Missing source snapshots are skipped rather than fabricated.
 
-CORS allows public GET/HEAD access without credentials. JSON responses include `nosniff`. Successful responses can be cached by clients for 60 seconds; errors and stats use `no-store`. `X-Cache-Hit` reports the application cache on draws/latest endpoints; `X-Response-Time` measures handler time. Monitoring values are per isolate and reset on restart; serialized sizes are not heap measurements.
+CORS allows public GET/HEAD access without credentials. JSON responses include `nosniff`. Successful responses can be cached by clients for 60 seconds; errors, health and stats use `no-store`. `X-Cache-Hit` reports the application cache on draws/latest endpoints; `X-Response-Time` measures handler time. Monitoring values are per isolate and reset on restart; serialized sizes are not heap measurements.
 
 ## Data updates
 
@@ -74,7 +75,11 @@ All outputs are validated before writing. Each changed file is replaced atomical
 
 The preview API reads one validated snapshot of English draws, French draws, and pool history from Workers KV. A scheduled Worker starts a Cloudflare build that checks both official IRCC feeds, merges changes into the existing history, and publishes the validated snapshot. Unchanged feeds skip the KV write. Each publication saves the previous snapshot for rollback.
 
-The preview checks every five minutes from 10 a.m. through 5 p.m. Toronto time on weekdays. Unchanged feeds skip the build. The tracker shows the last successful IRCC check in Eastern time. New rounds become visible after both feeds agree, the updater publishes the snapshot, and caches refresh.
+The preview checks every minute from 10 a.m. through 5 p.m. Toronto time on weekdays. Unchanged feeds skip the build. The tracker shows the last successful IRCC check in Eastern time. The scheduler waits five minutes before requesting another build for the same detected change, or 15 minutes for a failed feed check. KV propagation can still allow duplicate requests.
+
+[Preview health](https://ee-backend-kv-preview.expressentrytracker.workers.dev/api/health) reports `lastChecked` after both feeds are verified. `lastUpdated` records a changed snapshot and stays null until the first recorded publication. A pending change shows as `refreshing`. Feed or hook failures show as `degraded`. After five minutes without a successful check during polling hours, health returns HTTP 503 with `stale`. An unreadable snapshot or health record returns 503 with `unavailable`.
+
+New rounds become visible after both feeds agree, the updater publishes the snapshot, and caches refresh.
 
 Pushes to `cloudflare-kv-preview` run checks in Cloudflare Workers Builds and deploy both the preview API and its scheduler.
 

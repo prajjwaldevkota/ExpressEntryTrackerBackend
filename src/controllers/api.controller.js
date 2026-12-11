@@ -10,6 +10,10 @@ export const getApiInfo = (c) => {
       language_parameter: "Use ?lang=fr for French data, ?lang=en or omit for English",
     },
     endpoints: {
+      health: {
+        path: "/api/health",
+        description: "Snapshot availability and IRCC refresh status",
+      },
       tracker: {
         path: "/api/tracker",
         description: "Latest cutoff change and ten recent rounds for one category",

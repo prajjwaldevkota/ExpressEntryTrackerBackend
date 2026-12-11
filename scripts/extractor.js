@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { assertDate, parseInteger, scoreRanges, validateDatasets, validateDraws, validateDistributions } from "./lib/data-schema.js";
 import { drawId, newestFirst } from "../src/utils/draws.js";
-import { irccFeeds } from "../src/utils/ircc-feeds.js";
+import { irccFeeds, irccHeaders } from "../src/utils/ircc-feeds.js";
 
 export function mapCategory(name) {
   const mappings = [
@@ -68,7 +68,7 @@ export function mapDrawDistribution(draw) {
 export async function fetchJson(url, { fetchImpl = fetch, attempts = 3, timeoutMs = 15000 } = {}) {
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      const response = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs) });
+      const response = await fetchImpl(url, { headers: irccHeaders, signal: AbortSignal.timeout(timeoutMs) });
       if (!response.ok) {
         await response.body?.cancel();
         const error = new Error(`IRCC returned HTTP ${response.status}`);

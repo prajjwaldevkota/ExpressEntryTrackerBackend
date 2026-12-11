@@ -14,6 +14,8 @@ const kv = (operation, key, args) => run("wrangler", [
 
 const { stdout } = await kv("get", "current", ["--text"]);
 const current = JSON.parse(stdout);
+const { stdout: state } = await kv("get", refreshStateKey, ["--text"]);
+let updatedAt = state.trim() ? JSON.parse(state)?.updatedAt ?? null : null;
 const validators = {};
 const updated = await refreshSnapshot(current, {
   fetchImpl: async (url, options) => {
@@ -39,6 +41,7 @@ if (previousBody === nextBody) {
     await writeFile(next, nextBody);
     await kv("put", `snapshot:${digest}`, ["--path", backup]);
     await kv("put", "current", ["--path", next]);
+    updatedAt = new Date().toISOString();
     console.log(`Published ${updated.en.draws.length} bilingual draws and ${updated.pools.length} pool snapshots`);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -46,4 +49,4 @@ if (previousBody === nextBody) {
 }
 
 // Only mark these versions checked after both feeds validate and any new snapshot is published.
-await kv("put", refreshStateKey, [JSON.stringify({ feeds, checkedAt: new Date().toISOString() })]);
+await kv("put", refreshStateKey, [JSON.stringify({ feeds, updatedAt, checkedAt: new Date().toISOString() })]);

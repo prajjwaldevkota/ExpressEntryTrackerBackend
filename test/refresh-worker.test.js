@@ -10,9 +10,10 @@ test("scheduler checks Toronto hours, retries probe failures, and limits fallbac
   const env = {
     REFRESH_BUILD_HOOK: hook,
     DRAW_DATA: {
-      get: async key => key === "refresh-state"
-        ? { feeds: { en: { lastModified }, fr: { lastModified } } }
-        : writes.findLast(write => write.key === key)?.value ?? null,
+      get: async key => {
+        if (key === "refresh-state") return { feeds: { en: { lastModified }, fr: { lastModified } } };
+        return JSON.parse(writes.findLast(write => write.key === key)?.value ?? "null");
+      },
       put: async (key, value) => writes.push({ key, value }),
     },
   };
@@ -49,26 +50,53 @@ test("scheduler checks Toronto hours, retries probe failures, and limits fallbac
   await invoke("2026-07-10T14:00:00Z");
   assert.equal(fetchMock.mock.callCount(), 5);
   assert.equal(fetchMock.mock.calls.at(-1).arguments[0], hook);
-  assert.equal(writes.length, 1);
+  assert.equal(JSON.parse(writes.at(-1).value).issue, "pending");
 
   failed = true;
   headSucceeds = true;
   await invoke("2026-12-11T15:05:00Z");
   assert.equal(fetchMock.mock.callCount(), 8);
   assert.equal(fetchMock.mock.calls.at(-1).arguments[1].method, "HEAD");
-  assert.equal(writes.at(-1).key, "last-checked");
+  assert.equal(writes.at(-2).key, "last-checked");
 
   headSucceeds = false;
   await invoke("2026-12-11T15:10:00Z");
   assert.equal(fetchMock.mock.callCount(), 12);
   assert.equal(fetchMock.mock.calls.at(-1).arguments[0], hook);
-  assert.equal(writes.at(-1).key, "fallback-build-at");
+  assert.equal(JSON.parse(writes.at(-1).value).consecutiveFailures, 1);
 
   await invoke("2026-12-11T15:15:00Z");
   assert.equal(fetchMock.mock.callCount(), 15);
-  assert.equal(writes.length, 3);
+  assert.equal(JSON.parse(writes.at(-1).value).consecutiveFailures, 2);
 
   await invoke("2026-12-11T15:25:00Z");
   assert.equal(fetchMock.mock.callCount(), 19);
-  assert.equal(writes.length, 4);
+  assert.equal(JSON.parse(writes.at(-1).value).consecutiveFailures, 3);
+});
+
+test("changed feeds retry rejected hooks and suppress repeated builds per version", async t => {
+  const hook = "https://example.test/hook";
+  let record;
+  let version = "a";
+  let requests = 0;
+  const env = { REFRESH_BUILD_HOOK: hook, DRAW_DATA: {
+    get: async key => key === "refresh-probe" ? record : null,
+    put: async (_, value) => { record = JSON.parse(value); },
+  } };
+  t.mock.method(globalThis, "fetch", async url => {
+    if (url !== hook) return new Response(null, { headers: { etag: version } });
+    if (++requests === 1) return Response.json({ success: false }, { status: 500 });
+    return Response.json({ success: true, result: { build_uuid: "id" } });
+  });
+  const invoke = minute => scheduler.scheduled({ scheduledTime: Date.UTC(2026, 11, 11, 15, minute) }, env);
+  await assert.rejects(invoke(0), /500/);
+  assert.equal(record.issue, "hook");
+  await invoke(1);
+  await invoke(2);
+  assert.equal(requests, 2);
+  version = "b";
+  await invoke(3);
+  assert.equal(requests, 3);
+  await invoke(8);
+  assert.equal(requests, 4);
 });

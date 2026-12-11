@@ -110,3 +110,10 @@ test("corrupt local JSON stops the updater without overwriting history", async t
   await assert.rejects(updateData({ dataDir, fetchImpl: fetcher([round()]) }));
   assert.equal(await readFile(join(dataDir, "ee-draws.json"), "utf8"), "{broken");
 });
+
+test("importer uses the same IRCC user agent as scheduled checks", async () => {
+  await fetchJson("https://example.test", { attempts: 1, fetchImpl: async (_, options) => {
+    assert.equal(options.headers["User-Agent"], "curl/8.7.1");
+    return Response.json({});
+  } });
+});

@@ -10,3 +10,19 @@ export const feedValidators = response => ({
   etag: response.headers.get("etag"),
   lastModified: response.headers.get("last-modified"),
 });
+
+export const irccHeaders = { "User-Agent": "curl/8.7.1" };
+export const probeKey = "refresh-probe";
+
+const torontoTime = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Toronto",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+export function inPollingWindow(time) {
+  const day = new Date(time).getUTCDay();
+  const local = torontoTime.format(time);
+  return day > 0 && day < 6 && local >= "10:00" && local <= "17:00";
+}
