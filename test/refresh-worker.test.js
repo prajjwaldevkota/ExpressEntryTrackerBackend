@@ -3,19 +3,22 @@ import { test } from "node:test";
 import scheduler from "../cloudflare/refresh/worker.js";
 import { irccFeeds } from "../src/utils/ircc-feeds.js";
 
-test("scheduler stays within Toronto hours in winter and summer and queues builds only for changed feeds", async t => {
+test("scheduler checks Toronto hours, retries probe failures, and limits fallback builds", async t => {
   const hook = "https://example.test/hook";
   const lastModified = "Wed, 09 Dec 2026 14:34:37 GMT";
   const writes = [];
   const env = {
     REFRESH_BUILD_HOOK: hook,
     DRAW_DATA: {
-      get: async () => ({ feeds: { en: { lastModified }, fr: { lastModified } } }),
+      get: async key => key === "refresh-state"
+        ? { feeds: { en: { lastModified }, fr: { lastModified } } }
+        : writes.findLast(write => write.key === key)?.value ?? null,
       put: async (key, value) => writes.push({ key, value }),
     },
   };
   let feedChanged = false;
   let failed = false;
+  let headSucceeds = false;
   const fetchMock = t.mock.method(globalThis, "fetch", async (url, options) => {
     if (url === hook) {
       assert.equal(options.method, "POST");
@@ -23,7 +26,10 @@ test("scheduler stays within Toronto hours in winter and summer and queues build
     }
     assert.equal(options.headers["If-Modified-Since"], lastModified);
     if (url === irccFeeds.en) return new Response(null, { status: 304 });
-    if (failed) return new Response(null, { status: 503 });
+    if (failed) {
+      const succeeded = options.method === "HEAD" && headSucceeds;
+      return new Response(null, { status: succeeded ? 304 : 520 });
+    }
     return new Response("feed", {
       headers: { "Last-Modified": feedChanged ? "Fri, 11 Dec 2026 15:00:00 GMT" : lastModified },
     });
@@ -45,7 +51,23 @@ test("scheduler stays within Toronto hours in winter and summer and queues build
   assert.equal(writes.length, 1);
 
   failed = true;
-  await assert.rejects(invoke("2026-12-11T22:00:00Z"), /IRCC feed check failed with HTTP 503/);
-  assert.equal(fetchMock.mock.callCount(), 7);
-  assert.equal(writes.length, 1);
+  headSucceeds = true;
+  await invoke("2026-12-11T15:05:00Z");
+  assert.equal(fetchMock.mock.callCount(), 8);
+  assert.equal(fetchMock.mock.calls.at(-1).arguments[1].method, "HEAD");
+  assert.equal(writes.at(-1).key, "last-checked");
+
+  headSucceeds = false;
+  await invoke("2026-12-11T15:10:00Z");
+  assert.equal(fetchMock.mock.callCount(), 12);
+  assert.equal(fetchMock.mock.calls.at(-1).arguments[0], hook);
+  assert.equal(writes.at(-1).key, "fallback-build-at");
+
+  await invoke("2026-12-11T15:15:00Z");
+  assert.equal(fetchMock.mock.callCount(), 15);
+  assert.equal(writes.length, 3);
+
+  await invoke("2026-12-11T15:25:00Z");
+  assert.equal(fetchMock.mock.callCount(), 19);
+  assert.equal(writes.length, 4);
 });
