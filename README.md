@@ -76,6 +76,8 @@ The preview API reads one validated snapshot of English draws, French draws, and
 
 The preview checks every five minutes from 10 a.m. through 5 p.m. Toronto time on weekdays. Unchanged feeds skip the build. The tracker shows the last successful IRCC check in Eastern time. New rounds become visible after both feeds agree, the updater publishes the snapshot, and caches refresh.
 
+Pushes to `cloudflare-kv-preview` run checks in Cloudflare Workers Builds and deploy both the preview API and its scheduler.
+
 ## Production GitHub Actions and deployment
 
 - Pull requests and pushes to `main` run data validation, regression tests, the bundle build, a production dependency audit, and Wrangler packaging checks.
