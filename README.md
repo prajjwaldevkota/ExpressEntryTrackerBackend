@@ -1,6 +1,6 @@
 # Express Entry Cutoff Tracker
 
-A public, read-only Hono API on Cloudflare Workers for bilingual IRCC draw history and CRS pool snapshots. Datasets are bundled at build time; refreshing JSON files requires a deployment before the live API changes.
+A public, read-only Hono API on Cloudflare Workers for bilingual IRCC draw history and CRS pool snapshots. Production currently bundles its data at build time. The [Cloudflare KV preview](https://ee-backend-kv-preview.expressentrytracker.workers.dev/tracker) can publish refreshed draw data independently of API deployments.
 
 Open `/tracker` to compare the last ten rounds in a category. The page defaults to the category of the latest published draw. The cutoff change is measured in CRS points against the preceding round in that category. Use the language link to switch between English and French while keeping the selected category. The page works without JavaScript or additional upstream requests.
 
@@ -69,7 +69,13 @@ The updater checks HTTP status, limits downloads to 10 MB, times out after 15 se
 
 All outputs are validated before writing. Each changed file is replaced atomically; replacement of the three files is sequential, not a filesystem transaction. CI validates their consistency before committing. Source corrections replace old values, unseen categories keep their source name, and unchanged updates do not rewrite files.
 
-## GitHub Actions and deployment
+## Cloudflare KV preview
+
+The preview API reads one validated snapshot of English draws, French draws, and pool history from Workers KV. A scheduled Worker starts a Cloudflare build that checks both official IRCC feeds, merges changes into the existing history, and publishes the validated snapshot. Unchanged feeds skip the KV write. Each publication saves the previous snapshot for rollback.
+
+The preview currently checks hourly from 10 a.m. through 5 p.m. EST on weekdays. A round becomes visible after the official feeds are available, a refresh succeeds, and KV and response caches pick up the new snapshot.
+
+## Production GitHub Actions and deployment
 
 - Pull requests and pushes to `main` run data validation, regression tests, the bundle build, a production dependency audit, and Wrangler packaging checks.
 - The data workflow requests a poll once an hour from 12:17 through 23:17 UTC on weekdays (12 scheduled polls per weekday) and can be started manually. GitHub may delay scheduled starts. The run summary records the latest bundled round and minimum CRS. Unchanged scheduled polls skip dependency installation and the build. The updater validates all three datasets, commits changed files only after checks pass, and pushes to `main`.
