@@ -31,6 +31,7 @@ Local development uses the URL printed by Wrangler. Deployment uses the Worker n
 | --- | --- | --- |
 | GET | `/` | Version, routes and language information |
 | GET | `/tracker` | Bilingual tracker page |
+| GET | `/rss.xml` | RSS feed for the 20 latest draws. Add `?lang=fr` for French. |
 | GET | `/api/tracker` | Selected category, category options, up to ten rounds, and cutoff change (null without a prior round). Accepts `lang` and a category code from `categories`. |
 | GET | `/api/draws` | `{ draws, pagination }`, newest round first |
 | GET | `/api/draws/latest` | `{ draw }`, most recent draw on or before today in UTC; `{}` when absent |

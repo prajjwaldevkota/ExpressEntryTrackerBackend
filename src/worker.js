@@ -9,6 +9,7 @@ import { requestLogger, performanceStats } from "./middleware/logger.js";
 import { getMemoryStats, loadData } from "./utils/dataLoader.js";
 import { cache } from "./utils/cache.js";
 import { getTracker, showTracker } from "./controllers/tracker.controller.js";
+import { getRss } from "./controllers/rss.controller.js";
 
 const app = new Hono();
 app.use("*", cors({
@@ -27,6 +28,7 @@ app.use("*", async (c, next) => {
 
 app.get("/", getApiInfo);
 app.get("/tracker", showTracker);
+app.get("/rss.xml", getRss);
 app.get("/api/tracker", getTracker);
 app.get("/api/categories", getCategories);
 app.get("/api/pool", getPoolStats);

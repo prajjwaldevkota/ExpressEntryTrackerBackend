@@ -8,11 +8,13 @@ import { lastCheckedKey, refreshStateKey } from "../utils/ircc-feeds.js";
 
 const copy = {
   en: { title: "Express Entry cutoff tracker", choose: "Draw category", apply: "Show rounds",
+    subscribe: "Subscribe via RSS",
     lastChecked: "IRCC last checked",
     cutoff: "Latest CRS cutoff", change: "Change from previous round", invitations: "Invitations",
     history: "Recent rounds", round: "Round", date: "Date", score: "CRS cutoff", other: "Français",
     none: "No comparable round", noProgram: "No program specified", empty: "No rounds available." },
   fr: { title: "Suivi des seuils d’Entrée express", choose: "Catégorie de ronde", apply: "Afficher les rondes",
+    subscribe: "S’abonner par RSS",
     lastChecked: "Dernière vérification auprès d’IRCC",
     cutoff: "Dernier seuil du SCG", change: "Écart avec la ronde précédente", invitations: "Invitations",
     history: "Rondes récentes", round: "Ronde", date: "Date", score: "Seuil du SCG", other: "English",
@@ -88,6 +90,7 @@ export async function showTracker(c) {
   const t = copy[lang];
   const number = new Intl.NumberFormat(lang === "fr" ? "fr-CA" : "en-CA");
   const other = new URLSearchParams({ lang: lang === "fr" ? "en" : "fr" });
+  const feedUrl = lang === "fr" ? "/rss.xml?lang=fr" : "/rss.xml";
   if (category) other.set("category", category.code);
   const latest = history[0];
   const checkedLabel = lastChecked && new Intl.DateTimeFormat(lang === "fr" ? "fr-CA" : "en-CA", {
@@ -95,7 +98,9 @@ export async function showTracker(c) {
   }).format(new Date(lastChecked));
   const page = html`<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${t.title}</title><style>
+<title>${t.title}</title>
+<link rel="alternate" type="application/rss+xml" title="${t.title}" href="${feedUrl}">
+<style>
 *{box-sizing:border-box}body{margin:0;background:#f6f5ee;color:#172c29;font:1rem/1.5 "Source Sans 3",system-ui,sans-serif}
 main{max-width:58rem;margin:auto;padding:clamp(1rem,5vw,4rem)}nav{text-align:right}a{color:#176455}
 h1,h2{font-family:Georgia,serif;font-weight:500}h1{font-size:clamp(2.2rem,6vw,4rem);line-height:1.08;margin:.65em 0}
@@ -104,7 +109,7 @@ select,button{font:inherit;padding:.6rem;border:1px solid #658078;border-radius:
 dl{display:flex;flex-wrap:wrap;gap:1rem 3rem;background:#e0ebe3;border-top:3px solid #286451;padding:1.2rem;margin:2rem 0}
 dd{margin:0;font-size:1.8rem;font-weight:650}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 td,th{text-align:right;padding:.55rem .25rem;border-bottom:1px solid #cad3ca}td:first-child,th:first-child{text-align:left}
-</style></head><body><main><nav><a href="/tracker?${other.toString()}">${t.other}</a></nav>
+</style></head><body><main><nav><a href="${feedUrl}">${t.subscribe}</a> · <a href="/tracker?${other.toString()}">${t.other}</a></nav>
 <h1>${t.title}</h1>
 ${lastChecked ? html`<p>${t.lastChecked} · <time datetime="${lastChecked}">${checkedLabel}</time> (ET)</p>` : ""}
 <form action="/tracker"><input type="hidden" name="lang" value="${lang}">

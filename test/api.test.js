@@ -25,7 +25,7 @@ test("KV preview serves the bundled snapshot and refreshes cached responses afte
   } } };
   const preview = path => worker.fetch(new Request("https://example.test" + path), env);
   const paths = ["/api/draws/latest", "/api/draws?lang=fr", "/api/pool/progress",
-    "/api/categories", "/api/tracker", "/tracker?lang=fr"];
+    "/api/categories", "/api/tracker", "/tracker?lang=fr", "/rss.xml?lang=fr"];
   const originals = [];
   for (const path of paths) {
     const response = await preview(path);
@@ -38,7 +38,7 @@ test("KV preview serves the bundled snapshot and refreshes cached responses afte
   const latest = findLatestDraw(snapshot.en.draws);
   const french = snapshot.fr.draws.find(draw => drawId(draw) === drawId(latest));
   latest.category = "Preview category";
-  french.category = "Catégorie de test";
+  french.category = "Catégorie de test & recherche";
   latest.minimumCRS++;
   french.minimumCRS++;
   snapshot.pools[0].date = "2099-01-01";
@@ -55,6 +55,15 @@ test("KV preview serves the bundled snapshot and refreshes cached responses afte
   const page = await (await preview("/tracker?lang=fr")).text();
   assert.match(page, /Dernière vérification auprès d’IRCC/);
   assert.match(page, /datetime="2026-12-11T15:05:00.000Z"/);
+  assert.match(page, /rel="alternate" type="application\/rss\+xml"[^>]*href="\/rss.xml\?lang=fr"/);
+  const feed = await preview("/rss.xml?lang=fr");
+  assert.match(feed.headers.get("content-type"), /^application\/rss\+xml/);
+  const xml = await feed.text();
+  assert.match(xml, /<rss version="2\.0"/);
+  assert.match(xml, /<language>fr-CA<\/language>/);
+  assert.match(xml, /Catégorie de test &amp; recherche/);
+  assert.ok(xml.includes(`<guid isPermaLink="false">urn:express-entry-tracker:draw:${drawId(latest)}:fr</guid>`));
+  assert.equal((xml.match(/<item>/g) ?? []).length, 20);
   assert.equal(reads, 2);
 });
 
