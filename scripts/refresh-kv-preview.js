@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { refreshSnapshot } from "./extractor.js";
+import { feedValidators, irccFeeds, refreshStateKey } from "../src/utils/ircc-feeds.js";
 
 const run = promisify(execFile);
 const kv = (operation, key, args) => run("wrangler", [
@@ -13,7 +14,15 @@ const kv = (operation, key, args) => run("wrangler", [
 
 const { stdout } = await kv("get", "current", ["--text"]);
 const current = JSON.parse(stdout);
-const updated = await refreshSnapshot(current);
+const validators = {};
+const updated = await refreshSnapshot(current, {
+  fetchImpl: async (url, options) => {
+    const response = await fetch(url, options);
+    if (response.ok) validators[url] = feedValidators(response);
+    return response;
+  },
+});
+const feeds = Object.fromEntries(Object.entries(irccFeeds).map(([lang, url]) => [lang, validators[url]]));
 const previousBody = JSON.stringify(current);
 const nextBody = JSON.stringify(updated);
 
@@ -35,3 +44,6 @@ if (previousBody === nextBody) {
     await rm(dir, { recursive: true, force: true });
   }
 }
+
+// Only mark these versions checked after both feeds validate and any new snapshot is published.
+await kv("put", refreshStateKey, [JSON.stringify({ feeds, checkedAt: new Date().toISOString() })]);

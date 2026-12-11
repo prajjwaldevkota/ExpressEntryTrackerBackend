@@ -15,7 +15,10 @@ test("KV preview serves the bundled snapshot and refreshes cached responses afte
   const snapshot = structuredClone({ en, fr, pools: distributions });
   let body = JSON.stringify(snapshot);
   let reads = 0;
+  let lastChecked = null;
   const env = { DRAW_DATA: { get: async key => {
+    if (key === "last-checked") return lastChecked;
+    if (key === "refresh-state") return null;
     assert.equal(key, "current");
     reads++;
     return body;
@@ -47,6 +50,11 @@ test("KV preview serves the bundled snapshot and refreshes cached responses afte
     assert.equal(response.status, 200, path);
     assert.notEqual(await response.text(), originals[index], path);
   }
+  assert.equal(reads, 2);
+  lastChecked = "2026-12-11T15:05:00.000Z";
+  const page = await (await preview("/tracker?lang=fr")).text();
+  assert.match(page, /Dernière vérification auprès d’IRCC/);
+  assert.match(page, /datetime="2026-12-11T15:05:00.000Z"/);
   assert.equal(reads, 2);
 });
 

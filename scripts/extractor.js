@@ -5,11 +5,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { assertDate, parseInteger, scoreRanges, validateDatasets, validateDraws, validateDistributions } from "./lib/data-schema.js";
 import { drawId, newestFirst } from "../src/utils/draws.js";
-
-const sources = {
-  en: "https://www.canada.ca/content/dam/ircc/documents/json/ee_rounds_123_en.json",
-  fr: "https://www.canada.ca/content/dam/ircc/documents/json/ee_rounds_123_fr.json",
-};
+import { irccFeeds } from "../src/utils/ircc-feeds.js";
 
 export function mapCategory(name) {
   const mappings = [
@@ -142,7 +138,7 @@ export async function refreshSnapshot({ en, fr, pools }, { fetchImpl = fetch } =
   if (en.draws.length) validateDraws(en, "existing English");
   if (fr.draws.length) validateDraws(fr, "existing French");
   validateDistributions(pools);
-  const [rawEn, rawFr] = await Promise.all(Object.values(sources).map(url => fetchJson(url, { fetchImpl })));
+  const [rawEn, rawFr] = await Promise.all(Object.values(irccFeeds).map(url => fetchJson(url, { fetchImpl })));
   if (!Array.isArray(rawEn.rounds) || !rawEn.rounds.length ||
       !Array.isArray(rawFr.rounds) || !rawFr.rounds.length) throw new Error("IRCC returned empty or invalid rounds");
   const incomingEn = { draws: rawEn.rounds.map(draw => convertDrawFormat(draw)) };

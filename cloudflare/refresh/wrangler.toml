@@ -1,8 +1,17 @@
 name = "ee-kv-refresh-preview"
 main = "worker.js"
 compatibility_date = "2024-01-01"
+compatibility_flags = ["cache_option_enabled"]
 workers_dev = false
 preview_urls = false
+keep_vars = true
+
+[triggers]
+crons = ["*/5 14-22 * * MON-FRI"]
+
+[[kv_namespaces]]
+binding = "DRAW_DATA"
+id = "e582feef866e4c39ac1319979733bea9"
 
 [observability]
 enabled = true

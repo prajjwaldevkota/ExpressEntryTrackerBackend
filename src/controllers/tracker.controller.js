@@ -4,13 +4,16 @@ import { loadData } from "../utils/dataLoader.js";
 import { drawId, newestFirst } from "../utils/draws.js";
 import { cache, generateCacheKey } from "../utils/cache.js";
 import { getLanguage } from "../utils/query.js";
+import { lastCheckedKey, refreshStateKey } from "../utils/ircc-feeds.js";
 
 const copy = {
   en: { title: "Express Entry cutoff tracker", choose: "Draw category", apply: "Show rounds",
+    lastChecked: "IRCC last checked",
     cutoff: "Latest CRS cutoff", change: "Change from previous round", invitations: "Invitations",
     history: "Recent rounds", round: "Round", date: "Date", score: "CRS cutoff", other: "Français",
     none: "No comparable round", noProgram: "No program specified", empty: "No rounds available." },
   fr: { title: "Suivi des seuils d’Entrée express", choose: "Catégorie de ronde", apply: "Afficher les rondes",
+    lastChecked: "Dernière vérification auprès d’IRCC",
     cutoff: "Dernier seuil du SCG", change: "Écart avec la ronde précédente", invitations: "Invitations",
     history: "Rondes récentes", round: "Ronde", date: "Date", score: "Seuil du SCG", other: "English",
     none: "Aucune ronde comparable", noProgram: "Aucun programme spécifié", empty: "Aucune ronde disponible." },
@@ -58,20 +61,38 @@ async function trackerData(c) {
 
 export const getTracker = async c => c.json(await trackerData(c));
 
-// The page expires with its cached data and is rendered only when HTML is requested.
+// Refresh the page when either its draw data or check timestamp changes.
 const renderedPages = new WeakMap();
 
 export async function showTracker(c) {
   const data = await trackerData(c);
   c.header("Content-Language", data.lang);
+  let lastChecked = "";
+  const namespace = c.env?.DRAW_DATA;
+  if (namespace) {
+    try {
+      const [unchanged, published] = await Promise.all([
+        namespace.get(lastCheckedKey),
+        namespace.get(refreshStateKey, "json"),
+      ]);
+      const verifiedAt = published?.checkedAt ?? "";
+      const checkedAt = (unchanged ?? "") > verifiedAt ? unchanged : verifiedAt;
+      if (checkedAt && Number.isFinite(Date.parse(checkedAt))) lastChecked = checkedAt;
+    } catch (error) {
+      console.warn("Could not load tracker freshness:", error.message);
+    }
+  }
   const existing = renderedPages.get(data);
-  if (existing !== undefined) return c.html(existing);
+  if (existing?.lastChecked === lastChecked) return c.html(existing.page);
   const { lang, category, categories, history, change } = data;
   const t = copy[lang];
   const number = new Intl.NumberFormat(lang === "fr" ? "fr-CA" : "en-CA");
   const other = new URLSearchParams({ lang: lang === "fr" ? "en" : "fr" });
   if (category) other.set("category", category.code);
   const latest = history[0];
+  const checkedLabel = lastChecked && new Intl.DateTimeFormat(lang === "fr" ? "fr-CA" : "en-CA", {
+    dateStyle: "medium", timeStyle: "short", timeZone: "America/Toronto",
+  }).format(new Date(lastChecked));
   const page = html`<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${t.title}</title><style>
@@ -84,7 +105,9 @@ dl{display:flex;flex-wrap:wrap;gap:1rem 3rem;background:#e0ebe3;border-top:3px s
 dd{margin:0;font-size:1.8rem;font-weight:650}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 td,th{text-align:right;padding:.55rem .25rem;border-bottom:1px solid #cad3ca}td:first-child,th:first-child{text-align:left}
 </style></head><body><main><nav><a href="/tracker?${other.toString()}">${t.other}</a></nav>
-<h1>${t.title}</h1><form action="/tracker"><input type="hidden" name="lang" value="${lang}">
+<h1>${t.title}</h1>
+${lastChecked ? html`<p>${t.lastChecked} · <time datetime="${lastChecked}">${checkedLabel}</time> (ET)</p>` : ""}
+<form action="/tracker"><input type="hidden" name="lang" value="${lang}">
 <label>${t.choose}<select name="category">${categories.map(item => html`<option value="${item.code}" ${item.code === category?.code ? "selected" : ""}>${item.label}</option>`)}</select></label>
 <button>${t.apply}</button></form>
 ${latest ? html`<dl><div><dt>${t.cutoff}</dt><dd>${latest.minimumCRS}</dd></div>
@@ -93,6 +116,6 @@ ${latest ? html`<dl><div><dt>${t.cutoff}</dt><dd>${latest.minimumCRS}</dd></div>
 <h2>${t.history}</h2><table><thead><tr>${[t.round, t.date, t.score, t.invitations].map(label => html`<th scope="col">${label}</th>`)}</tr></thead>
 <tbody>${history.map(draw => html`<tr><td>${drawId(draw)}</td><td>${draw.date}</td><td>${draw.minimumCRS}</td><td>${number.format(draw.invitationsIssued)}</td></tr>`)}</tbody></table>` : html`<p>${t.empty}</p>`}
 </main></body></html>`;
-  renderedPages.set(data, page);
+  renderedPages.set(data, { page, lastChecked });
   return c.html(page);
 }
