@@ -1,6 +1,6 @@
 # Express Entry Cutoff Tracker
 
-A public, read-only Hono API on Cloudflare Workers for bilingual IRCC draw history and CRS pool snapshots. Production currently bundles its data at build time. The [Cloudflare KV preview](https://ee-backend-kv-preview.expressentrytracker.workers.dev/tracker) can publish refreshed draw data independently of API deployments.
+A public, read-only Hono API on Cloudflare Workers for bilingual IRCC draw history and CRS pool snapshots. Production and the [Cloudflare KV preview](https://ee-backend-kv-preview.expressentrytracker.workers.dev/tracker) read the same Workers KV snapshot, so new draws can appear without an API deployment.
 
 Open `/tracker` to compare the last ten rounds in a category. The page defaults to the category of the latest published draw. The cutoff change is measured in CRS points against the preceding round in that category. Use the language link to switch between English and French while keeping the selected category. The page works without JavaScript or additional upstream requests.
 
@@ -69,11 +69,13 @@ The updater checks HTTP status, limits downloads to 10 MB, times out after 15 se
 
 All outputs are validated before writing. Each changed file is replaced atomically; replacement of the three files is sequential, not a filesystem transaction. CI validates their consistency before committing. Source corrections replace old values, unseen categories keep their source name, and unchanged updates do not rewrite files.
 
-## Cloudflare KV preview
+## Cloudflare KV refresh
 
-The preview API reads one validated snapshot of English draws, French draws, and pool history from Workers KV. A scheduled Worker starts a Cloudflare build that checks both official IRCC feeds, merges changes into the existing history, and publishes the validated snapshot. Unchanged feeds skip the KV write. Each publication saves the previous snapshot for rollback.
+Each API reads one validated snapshot of English draws, French draws, and pool history from Workers KV. A scheduled Worker starts a Cloudflare build that checks both official IRCC feeds, merges changes into the existing history, and publishes the validated snapshot. Unchanged feeds skip the KV write. Each publication saves the previous snapshot for rollback.
 
-The preview currently checks hourly from 10 a.m. through 5 p.m. EST on weekdays. A round becomes visible after the official feeds are available, a refresh succeeds, and KV and response caches pick up the new snapshot.
+The refresh job currently checks hourly from 10 a.m. through 5 p.m. EST on weekdays. A round becomes visible after the official feeds are available, a refresh succeeds, and KV and response caches pick up the new snapshot.
+
+If KV is unavailable, the Worker uses the last good snapshot in the isolate or the bundled datasets on a cold start. It retries after 60 seconds. A KV snapshot behind the bundled or cached round cannot replace it.
 
 ## Production GitHub Actions and deployment
 

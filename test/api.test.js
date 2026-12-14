@@ -2,13 +2,32 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/worker.js";
 import { cache } from "../src/utils/cache.js";
-import { findLatestDraw } from "../src/utils/dataLoader.js";
+import { findLatestDraw, loadData } from "../src/utils/dataLoader.js";
 import { drawId } from "../src/utils/draws.js";
 import en from "../data/ee-draws.json" with { type: "json" };
 import fr from "../data/ee-draws-fr.json" with { type: "json" };
 import distributions from "../data/distribution.json" with { type: "json" };
 
 const request = (path, options) => worker.fetch(new Request("https://example.test" + path, options));
+
+test("KV outages and delayed replicas retain the newest available round", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  let body = null;
+  const kv = { get: async () => body };
+  const bundled = await loadData();
+  assert.equal(await loadData(kv), bundled);
+  const append = data => ({ draws: [{ ...data.draws[0], drawNumber: data.draws[0].drawNumber + 1 }, ...data.draws] });
+  body = JSON.stringify({ en: append(en), fr: append(fr), pools: distributions });
+  t.mock.timers.tick(60_000);
+  const fresh = await loadData(kv);
+  assert.equal(fresh.en.draws[0].drawNumber, en.draws[0].drawNumber + 1);
+  body = JSON.stringify({ en, fr, pools: distributions });
+  t.mock.timers.tick(60_000);
+  assert.equal(await loadData(kv), fresh);
+  kv.get = async () => { throw new Error("Unavailable"); };
+  t.mock.timers.tick(60_000);
+  assert.equal(await loadData(kv), fresh);
+});
 
 test("KV preview serves the bundled snapshot and refreshes cached responses after publication", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });

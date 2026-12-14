@@ -25,11 +25,23 @@ export async function loadData(namespace) {
   const now = Date.now();
   if (previous && now < previous.refreshAt) return previous.snapshot;
 
-  const body = await namespace.get("current");
-  if (body === null) throw new Error("Draw data snapshot is missing from KV");
+  let body, snapshot;
+  try {
+    body = await namespace.get("current");
+    if (!body) throw new Error("Missing KV snapshot");
+    snapshot = previous?.body === body ? previous.snapshot : indexSnapshot(JSON.parse(body));
+    const latest = previous?.snapshot ?? bundled;
+    if (!snapshot.en.draws.length || !snapshot.fr.draws.length ||
+        newestFirst(snapshot.en.draws[0], latest.en.draws[0]) > 0) {
+      throw new Error("Empty or outdated KV snapshot");
+    }
+  } catch (error) {
+    console.warn("Draw refresh failed, serving fallback:", error.message);
+    body = previous?.body;
+    snapshot = previous?.snapshot ?? bundled;
+  }
   const cached = snapshotsByNamespace.get(namespace);
-  if (cached && cached.startedAt > now) return cached.snapshot;
-  const snapshot = cached?.body === body ? cached.snapshot : indexSnapshot(JSON.parse(body));
+  if (cached && cached.startedAt >= now) return cached.snapshot;
   snapshotsByNamespace.set(namespace, { body, snapshot, startedAt: now, refreshAt: now + refreshInterval });
   return snapshot;
 }
